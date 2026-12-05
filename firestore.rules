@@ -1,0 +1,593 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {uid} (matches Firebase Auth UID)
+    // Fields:
+    //   - email: string (required, valid email format, <= 254 chars)
+    //   - displayName: string (required, 1..100 chars)
+    //   - role: string (required, 'admin' | 'teacher'; self-signup restricted to 'teacher')
+    //   - teacherId: string | null (optional, <= 64 chars)
+    //   - createdAt: timestamp (optional, immutable after creation)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: institution_settings
+    // Document ID: {docId}
+    // Fields:
+    //   - schoolName: string (required, 1..200 chars)
+    //   - departmentName: string (optional, <= 200 chars)
+    //   - signatories: map | list (optional, <= 10 entries)
+    //   - timeSlotsConfig: list | map (optional, <= 20 entries)
+    //   - workingDays: list (optional, <= 7 entries)
+    //   - periodsPerDay: int (optional, 1..15)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: semesters
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - term: string | int (required, 1..20 chars or 1..3)
+    //   - academicYear: string | int (required, 4..10 chars or 2500..3000)
+    //   - name: string (optional, <= 100 chars)
+    //   - isActive: bool (required)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: departments
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - code: string (required, 1..32 chars)
+    //   - name: string (required, 1..200 chars)
+    //   - shortName: string (optional, <= 50 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: teachers
+    // Document ID: {teacherId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - code: string (required, 1..32 chars)
+    //   - fullName: string (required, 1..150 chars)
+    //   - shortName: string (optional, <= 50 chars)
+    //   - degree: string (optional, <= 150 chars)
+    //   - rolePosition: string (optional, <= 100 chars)
+    //   - departmentId: string (optional, <= 64 chars)
+    //   - minHours: number (optional, 0..60)
+    //   - maxHours: number (optional, 0..80)
+    //   - unavailableSlots: list (optional, <= 55 items)
+    //   - homeroomSlot: map | null (optional, keys: day, period, groupId, classroomId)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: subjects
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - code: string (required, 1..32 chars)
+    //   - name: string (required, 1..200 chars)
+    //   - theoryHours: number (required, 0..30)
+    //   - practiceHours: number (required, 0..30)
+    //   - credits: number (required, 0..20)
+    //   - periodsPerWeek: number (required, 0..40)
+    //   - level: string (optional, <= 32 chars)
+    //   - defaultRoomType: string (optional, <= 64 chars)
+    //   - departmentId: string (optional, <= 64 chars)
+    //   - isActivity: bool (optional)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: student_groups
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - code: string (required, 1..32 chars)
+    //   - name: string (required, 1..200 chars)
+    //   - shortName: string (required, 1..50 chars)
+    //   - level: string (required, 1..32 chars)
+    //   - studentCount: int (optional, 0..200)
+    //   - departmentId: string (optional, <= 64 chars)
+    //   - advisorTeacherId: string | null (optional, <= 64 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: classrooms
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - code: string (required, 1..32 chars)
+    //   - name: string (required, 1..150 chars)
+    //   - roomType: string (required, 1..64 chars)
+    //   - capacity: int (optional, 0..500)
+    //   - allowShared: bool (optional)
+    //   - departmentId: string (optional, <= 64 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: teaching_assignments
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - semesterId: string (required, 1..64 chars)
+    //   - subjectId: string (required, 1..64 chars)
+    //   - teacherId: string (required, 1..64 chars)
+    //   - groupIds: list (required, 1..10 items)
+    //   - classroomId: string | null (optional, <= 64 chars)
+    //   - periodsPerWeek: int (required, 1..30)
+    //   - splitRule: string | list | null (optional, <= 50 chars or <= 10 items)
+    //   - notes: string (optional, <= 300 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: timetables
+    // Document ID: {docId}
+    // Fields:
+    //   - id: string (optional, <= 64 chars)
+    //   - semesterId: string (required, 1..64 chars)
+    //   - name: string (optional, <= 150 chars)
+    //   - status: string (optional, 'draft' | 'published' | 'archived')
+    //   - entries: list (optional, <= 1000 items)
+    //   - conflicts: list (optional, <= 200 items)
+    //   - warnings: list (optional, <= 200 items)
+    //   - metadata: map (optional, <= 30 entries)
+    //   - generatedAt: timestamp (optional)
+    //   - createdBy: string (optional, <= 128 chars)
+    //   - updatedBy: string (optional, <= 128 chars)
+    //   - createdAt: timestamp (optional, immutable)
+    //   - updatedAt: timestamp (optional)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if the caller is authenticated with Firebase Auth
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Check if the authenticated caller owns the user document
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Check if the authenticated caller has admin privileges
+    // Checks trusted custom claim first, then falls back to users/{uid}.role
+    function isAdmin() {
+      return isSignedIn() && (
+        ('role' in request.auth.token && request.auth.token.role == 'admin') ||
+        (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+      );
+    }
+
+    // Check if the authenticated caller is linked to the specified teacherId
+    function isLinkedTeacher(teacherId) {
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        'teacherId' in get(/databases/$(database)/documents/users/$(request.auth.uid)).data &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.teacherId is string &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.teacherId.size() > 0 &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.teacherId == teacherId;
+    }
+
+    // Validate required fields exist in the incoming document
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Validate no extraneous fields exist in the incoming document
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Validate required non-empty string within length bounds
+    function validStringLength(data, field, minLen, maxLen) {
+      return field in data &&
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    // Validate optional string (if present, must be string within bounds)
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    // Validate optional nullable string (if present and non-null, must be string within bounds)
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+         data[field].size() >= minLen &&
+         data[field].size() <= maxLen);
+    }
+
+    // Validate optional timestamp field
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    // Validate optional bool field
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    // Validate optional number within inclusive range
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is number &&
+         data[field] >= minVal &&
+         data[field] <= maxVal);
+    }
+
+    // Validate optional int within inclusive range
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) ||
+        (data[field] is int &&
+         data[field] >= minVal &&
+         data[field] <= maxVal);
+    }
+
+    // Validate email format and RFC 5321 max length
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() >= 3 &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    // Ensure immutable fields are not added, removed, or modified on update
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update rules)
+    // ===============================================================
+
+    function isValidUser(data) {
+      return hasOnlyAllowedFields(data, [
+          'email', 'displayName', 'role', 'teacherId', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['email', 'displayName', 'role']) &&
+        isValidEmail(data.email) &&
+        validStringLength(data, 'displayName', 1, 100) &&
+        data.role in ['admin', 'teacher'] &&
+        isValidOptionalNullableString(data, 'teacherId', 0, 64) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidInstitutionSettings(data) {
+      return hasOnlyAllowedFields(data, [
+          'schoolName', 'departmentName', 'signatories', 'timeSlotsConfig',
+          'workingDays', 'periodsPerDay', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['schoolName']) &&
+        validStringLength(data, 'schoolName', 1, 200) &&
+        isValidOptionalString(data, 'departmentName', 0, 200) &&
+        (!('signatories' in data) ||
+          (data.signatories is map && data.signatories.size() <= 10) ||
+          (data.signatories is list && data.signatories.size() <= 10)) &&
+        (!('timeSlotsConfig' in data) ||
+          (data.timeSlotsConfig is list && data.timeSlotsConfig.size() <= 20) ||
+          (data.timeSlotsConfig is map && data.timeSlotsConfig.size() <= 20)) &&
+        (!('workingDays' in data) ||
+          (data.workingDays is list && data.workingDays.size() <= 7)) &&
+        isValidOptionalInt(data, 'periodsPerDay', 1, 15) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidSemester(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'term', 'academicYear', 'name', 'isActive', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['term', 'academicYear', 'isActive']) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        ((data.term is string && data.term.size() >= 1 && data.term.size() <= 20) ||
+         (data.term is int && data.term >= 1 && data.term <= 3)) &&
+        ((data.academicYear is string && data.academicYear.size() >= 4 && data.academicYear.size() <= 10) ||
+         (data.academicYear is int && data.academicYear >= 2500 && data.academicYear <= 3000)) &&
+        isValidOptionalString(data, 'name', 0, 100) &&
+        data.isActive is bool &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidDepartment(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'code', 'name', 'shortName', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['code', 'name']) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'code', 1, 32) &&
+        validStringLength(data, 'name', 1, 200) &&
+        isValidOptionalString(data, 'shortName', 0, 50) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidHomeroomSlot(slot) {
+      return slot == null || (
+        slot is map &&
+        slot.keys().hasOnly(['day', 'period', 'groupId', 'classroomId']) &&
+        isValidOptionalString(slot, 'day', 1, 16) &&
+        isValidOptionalInt(slot, 'period', 1, 13) &&
+        isValidOptionalNullableString(slot, 'groupId', 0, 64) &&
+        isValidOptionalNullableString(slot, 'classroomId', 0, 64)
+      );
+    }
+
+    function isValidTeacher(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'code', 'fullName', 'shortName', 'degree', 'rolePosition',
+          'departmentId', 'minHours', 'maxHours', 'unavailableSlots',
+          'homeroomSlot', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['code', 'fullName']) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'code', 1, 32) &&
+        validStringLength(data, 'fullName', 1, 150) &&
+        isValidOptionalString(data, 'shortName', 0, 50) &&
+        isValidOptionalString(data, 'degree', 0, 150) &&
+        isValidOptionalString(data, 'rolePosition', 0, 100) &&
+        isValidOptionalNullableString(data, 'departmentId', 0, 64) &&
+        isValidOptionalNumber(data, 'minHours', 0, 60) &&
+        isValidOptionalNumber(data, 'maxHours', 0, 80) &&
+        (!('unavailableSlots' in data) ||
+          (data.unavailableSlots is list && data.unavailableSlots.size() <= 55)) &&
+        (!('homeroomSlot' in data) || isValidHomeroomSlot(data.homeroomSlot)) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidSubject(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'code', 'name', 'theoryHours', 'practiceHours', 'credits',
+          'periodsPerWeek', 'level', 'defaultRoomType', 'departmentId',
+          'isActivity', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'code', 'name', 'theoryHours', 'practiceHours', 'credits', 'periodsPerWeek'
+        ]) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'code', 1, 32) &&
+        validStringLength(data, 'name', 1, 200) &&
+        data.theoryHours is number && data.theoryHours >= 0 && data.theoryHours <= 30 &&
+        data.practiceHours is number && data.practiceHours >= 0 && data.practiceHours <= 30 &&
+        data.credits is number && data.credits >= 0 && data.credits <= 20 &&
+        data.periodsPerWeek is number && data.periodsPerWeek >= 0 && data.periodsPerWeek <= 40 &&
+        isValidOptionalString(data, 'level', 0, 32) &&
+        isValidOptionalString(data, 'defaultRoomType', 0, 64) &&
+        isValidOptionalNullableString(data, 'departmentId', 0, 64) &&
+        isValidOptionalBool(data, 'isActivity') &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidStudentGroup(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'code', 'name', 'shortName', 'level', 'studentCount',
+          'departmentId', 'advisorTeacherId', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['code', 'name', 'shortName', 'level']) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'code', 1, 32) &&
+        validStringLength(data, 'name', 1, 200) &&
+        validStringLength(data, 'shortName', 1, 50) &&
+        validStringLength(data, 'level', 1, 32) &&
+        isValidOptionalInt(data, 'studentCount', 0, 200) &&
+        isValidOptionalNullableString(data, 'departmentId', 0, 64) &&
+        isValidOptionalNullableString(data, 'advisorTeacherId', 0, 64) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidClassroom(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'code', 'name', 'roomType', 'capacity', 'allowShared',
+          'departmentId', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['code', 'name', 'roomType']) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'code', 1, 32) &&
+        validStringLength(data, 'name', 1, 150) &&
+        validStringLength(data, 'roomType', 1, 64) &&
+        isValidOptionalInt(data, 'capacity', 0, 500) &&
+        isValidOptionalBool(data, 'allowShared') &&
+        isValidOptionalNullableString(data, 'departmentId', 0, 64) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidTeachingAssignment(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'semesterId', 'subjectId', 'teacherId', 'groupIds',
+          'classroomId', 'periodsPerWeek', 'splitRule', 'notes',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, [
+          'semesterId', 'subjectId', 'teacherId', 'groupIds', 'periodsPerWeek'
+        ]) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'semesterId', 1, 64) &&
+        validStringLength(data, 'subjectId', 1, 64) &&
+        validStringLength(data, 'teacherId', 1, 64) &&
+        data.groupIds is list && data.groupIds.size() >= 1 && data.groupIds.size() <= 10 &&
+        isValidOptionalNullableString(data, 'classroomId', 0, 64) &&
+        data.periodsPerWeek is int && data.periodsPerWeek >= 1 && data.periodsPerWeek <= 30 &&
+        (!('splitRule' in data) ||
+          data.splitRule == null ||
+          (data.splitRule is string && data.splitRule.size() <= 50) ||
+          (data.splitRule is list && data.splitRule.size() <= 10)) &&
+        isValidOptionalString(data, 'notes', 0, 300) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidTimetable(data) {
+      return hasOnlyAllowedFields(data, [
+          'id', 'semesterId', 'name', 'status', 'entries', 'conflicts',
+          'warnings', 'metadata', 'generatedAt', 'createdBy', 'updatedBy',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(data, ['semesterId']) &&
+        isValidOptionalString(data, 'id', 1, 64) &&
+        validStringLength(data, 'semesterId', 1, 64) &&
+        isValidOptionalString(data, 'name', 0, 150) &&
+        (!('status' in data) || data.status in ['draft', 'published', 'archived']) &&
+        (!('entries' in data) || (data.entries is list && data.entries.size() <= 1000)) &&
+        (!('conflicts' in data) || (data.conflicts is list && data.conflicts.size() <= 200)) &&
+        (!('warnings' in data) || (data.warnings is list && data.warnings.size() <= 200)) &&
+        (!('metadata' in data) || (data.metadata is map && data.metadata.size() <= 30)) &&
+        isValidOptionalTimestamp(data, 'generatedAt') &&
+        isValidOptionalString(data, 'createdBy', 1, 128) &&
+        isValidOptionalString(data, 'updatedBy', 1, 128) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User Profiles & Roles (contains PII: email)
+    match /users/{uid} {
+      // Users can read only their own profile; admins can read/list all users
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Self-signup allowed ONLY as 'teacher' to prevent privilege escalation;
+      // Admins may create any valid user document
+      allow create: if isSignedIn() &&
+        isValidUser(request.resource.data) &&
+        (isAdmin() || (isOwner(uid) && request.resource.data.role == 'teacher'));
+
+      // Users can update only displayName and updatedAt (never role, teacherId, email, or createdAt);
+      // Admins may update any valid user document (createdAt remains immutable)
+      allow update: if isSignedIn() &&
+        isValidUser(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        (
+          isAdmin() ||
+          (
+            isOwner(uid) &&
+            request.resource.data.role == resource.data.role &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['displayName', 'updatedAt'])
+          )
+        );
+
+      // Only admins can delete user documents
+      allow delete: if isAdmin();
+    }
+
+    // 2. Teachers (readable by any signed-in user; admin full CRUD; linked teacher may update preferences only)
+    match /teachers/{teacherId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidTeacher(request.resource.data);
+      allow update: if isSignedIn() &&
+        isValidTeacher(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        (
+          isAdmin() ||
+          (
+            isLinkedTeacher(teacherId) &&
+            request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['unavailableSlots', 'homeroomSlot', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin();
+    }
+
+    // 3. Master Data & Scheduling Collections (signed-in read; admin-only write)
+    match /institution_settings/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidInstitutionSettings(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidInstitutionSettings(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /semesters/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidSemester(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidSemester(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /departments/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidDepartment(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidDepartment(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /subjects/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidSubject(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidSubject(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /student_groups/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidStudentGroup(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidStudentGroup(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /classrooms/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidClassroom(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidClassroom(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /teaching_assignments/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidTeachingAssignment(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidTeachingAssignment(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    match /timetables/{docId} {
+      allow read: if isSignedIn();
+      allow create: if isAdmin() && isValidTimetable(request.resource.data);
+      allow update: if isAdmin() &&
+        isValidTimetable(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']);
+      allow delete: if isAdmin();
+    }
+
+    // 4. Default Deny All Other Paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+Github.md
+Friebase.md
+.DS_Store
